@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { GameScreen } from "./components/GameScreen";
 import { ResultScreen } from "./components/ResultScreen";
 import { RoomScreen } from "./components/RoomScreen";
+import { SoundToggle } from "./components/SoundToggle";
 import { StartupModal } from "./components/StartupModal";
 import { TitleScreen } from "./components/TitleScreen";
 import { useRoomSounds } from "./hooks/useRoomSounds";
@@ -643,6 +644,7 @@ const App = () => {
     >
       <div className="app-frame">
         {renderScreen()}
+        <SoundToggle />
         {room && isReconnecting ? (
           <p className="reconnecting" role="status">
             再接続しています…

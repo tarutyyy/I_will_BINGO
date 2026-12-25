@@ -122,6 +122,28 @@ em {
   justify-content: space-between;
   gap: 12px;
   min-height: 32px;
+  /* 右上の効果音ボタンのぶんを空ける。 */
+  padding-right: 48px;
+}
+
+.sound-toggle {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 8px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.sound-toggle svg {
+  width: 26px;
+}
+
+.sound-toggle[aria-pressed="false"] {
+  background: rgb(0 0 0 / 0.3);
 }
 
 .screen-header h1 {
