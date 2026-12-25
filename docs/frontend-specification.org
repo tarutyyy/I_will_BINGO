@@ -1,7 +1,7 @@
 * frontend/ 仕様書
 
 この文書は、=/frontend= 配下の現在の実装を基準にした仕様書です。
-理想仕様ではなく、=2026-03-31= 時点で実際に動作しているフロントエンドの挙動をまとめています。
+理想仕様ではなく、=2026-12-25= 時点で実際に動作しているフロントエンドの挙動をまとめています。
 
 今後 frontend の仕様変更が発生した場合は、このファイルを更新し、下記の更新履歴に「いつ」「何を変更したか」を追記して管理します。
 
@@ -26,6 +26,9 @@
 | 2026-03-30 | 番号演出の時間制御を更新。通常抽選はステップ更新ではなく縦トラック全体を一括遷移させる方式へ変更し、共有イベントの横スクロールも移動量に応じて duration が変わる ease-out 演出へ調整した。 |
 | 2026-03-30 | 途中離脱の警告仕様を追記。ルーム参加中や復元中はリロード・タブ閉じ・URL 離脱でブラウザ標準の確認ダイアログを出し、ブラウザバック時は未対応である旨の =alert= を表示して同一 URL に留まる挙動を反映した。 |
 | 2026-03-31 | 実装追随更新。=VITE_API_BASE_URL= による接続先切替、起動時ルーム復元、=GET/POST /session/event-choice= の API 利用、ルート README / 公開手順との整合を反映した。 |
+| 2026-12-25 | UI / UX を全面刷新。プレイヤーカラー、開封を穴あきで表すカード、金色を操作対象専用とする配色へ変更した。作成確認モーダルを廃止し、招待リンク、プレイヤー状況、出た番号一覧、リーチ演出、結果一覧、再接続表示を追加した。 |
+| 2026-12-25 | 共有イベント演出の停止を修正。演出中に =room_updated= を受信するとタイマーが破棄され、=運命改変中= のまま操作不能になっていたため、演出をマウント時の結果だけで再生する =EventReel= へ分離した。演出全体は最長約 9 秒とした。 |
+| 2026-12-25 | 効果音を追加。ブラウザ上で合成し、全ボタン、参加、抽選、開封、リーチ、共有イベント、決着などで鳴らす。右上に効果音の切り替えボタンを置き、設定を =localStorage= に保存する。リールの減速曲線を音と共通にし、最後の数個の間隔が開くよう変更した。 |
 
 * 1. 目的と役割
 
@@ -60,34 +63,54 @@
 
 - 画面全体のスタイルは [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/App.css][frontend/src/App.css]]
 - ベーススタイルは [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/index.css][frontend/src/index.css]]
-- 各画面コンポーネントは CSS クラスを共有して使用
+- 見出しと数字には =@fontsource/dela-gothic-one= を自前配信で使用する。本文は端末標準の日本語書体を使う
+
+配色の規則:
+
+- 画面の地色 =--stage= は自分のプレイヤーカラー。タイトル画面はブランドの赤、リザルト画面は勝者の色になる
+- プレイヤーカラーは参加順に 8 色を割り当てる。どの端末でも同じプレイヤーは同じ色になる
+- 金色 =--gold= は、いま押せるもの・注目すべきものにだけ使う
 
 * 3. コンポーネント構成
 
 現在の主要な構成は次の通りです。
 
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/App.tsx][frontend/src/App.tsx]]
-  - 画面全体の状態管理
-  - API 呼び出し
-  - SSE 接続管理
-  - 画面切り替え
+  - 画面全体の状態管理、API 呼び出し、SSE 接続管理、画面切り替え
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/TitleScreen.tsx][frontend/src/components/TitleScreen.tsx]]
-  - タイトル画面
-  - ルーム作成/参加モーダル
+  - タイトル画面と参加モーダル
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/RoomScreen.tsx][frontend/src/components/RoomScreen.tsx]]
-  - ルーム待機画面
+  - ルーム待機画面と退室確認モーダル
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/GameScreen.tsx][frontend/src/components/GameScreen.tsx]]
-  - ゲームセッション画面
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/DrawRevealModal.tsx][frontend/src/components/DrawRevealModal.tsx]]
-  - current-number-card 内の抽選演出コンポーネント
+  - ゲームセッション画面。演出の順序と操作可否を判定する
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/DrawReel.tsx][frontend/src/components/DrawReel.tsx]]
+  - 通常抽選の縦リール
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/EventReel.tsx][frontend/src/components/EventReel.tsx]]
+  - 共有イベントの番号遷移
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/EventChoiceModal.tsx][frontend/src/components/EventChoiceModal.tsx]]
+  - 共有イベントのカード選択
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/PlayerStrip.tsx][frontend/src/components/PlayerStrip.tsx]]
+  - プレイヤーごとの操作状況とリーチ表示
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/NumberBoardModal.tsx][frontend/src/components/NumberBoardModal.tsx]]
+  - 出た番号の一覧
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/ResultScreen.tsx][frontend/src/components/ResultScreen.tsx]]
   - リザルト画面
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/BingoCardView.tsx][frontend/src/components/BingoCardView.tsx]]
   - ビンゴカード描画
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/Modal.tsx][frontend/src/components/Modal.tsx]]
+  - =<dialog>= を使う共通モーダル
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/StartupModal.tsx][frontend/src/components/StartupModal.tsx]]
+  - サーバー起動待ちの表示
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/SoundToggle.tsx][frontend/src/components/SoundToggle.tsx]]
+  - 効果音のオン / オフ
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/hooks/useRoomSounds.ts][frontend/src/hooks/useRoomSounds.ts]]
+  - =room= の変化を効果音にする
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/types/game.ts][frontend/src/types/game.ts]]
   - 共有型定義
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/lib/game.ts][frontend/src/lib/game.ts]]
   - 純粋関数と画面判定ロジック
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/lib/sound/index.ts][frontend/src/lib/sound/index.ts]]
+  - 効果音の再生、音の許可、オン / オフ。=synth.ts= が発音部品、=recipes.ts= が各効果音、=timing.ts= がリールと共通の減速曲線を持つ
 
 * 4. 画面仕様
 
@@ -95,8 +118,8 @@
 
 適用条件:
 
-- =room !== null= または =pendingRoomDraft !== null= または =isBootstrapping = true= の間はページ離脱ガードを有効にする
-- つまり、ルーム参加中、作成確認モーダル表示中、保存済みルーム復元中が対象
+- =room !== null= または =isBootstrapping = true= の間はページ離脱ガードを有効にする
+- つまり、ルーム参加中と保存済みルーム復元中が対象
 
 リロード・タブ離脱系の挙動:
 
@@ -116,217 +139,173 @@
 
 表示要素:
 
-- キッカー =Change Your Destiny=
-- ゲームタイトル =I Will BINGO=
-- =playerName= 入力欄
+- 5 列 2 行のビンゴカードに =IWILL= / =BINGO= を並べたロゴ
+- キャッチコピー =Change Your Destiny=
+- =プレイヤー名= 入力欄
+- =ルームに参加= ボタン（主操作）
 - =ルームを作成= ボタン
-- =ルームに参加= ボタン
 
-補足:
-
-- タイトル画面の主要 UI は画面の上下左右中央に配置する
-- プレイヤー名入力欄の placeholder は =プレイヤー名を入力=
+プレイヤー名が空のままボタンを押した場合は、入力欄の直下にエラーを表示し、入力欄へフォーカスを移す。
 
 *** 4.1.1 ルーム作成導線
 
-=ルームを作成= 押下時の挙動:
-
-- =playerName= が空ならエラートーストを表示
-- 空でなければ =POST /rooms= を実行
-- ルーム作成成功後、即座には待機画面へ遷移せず作成モーダルを表示
-
-作成モーダルの表示要素:
-
-- ホストプレイヤー名
-- ルーム ID
-- コピー按钮
-- 作成按钮
-- 戻るアイコン
-
-モーダル内の挙動:
-
-- =コピー= でルーム ID をクリップボードへコピー
-- =作成= でルーム待機画面へ遷移
-- 戻るアイコンで =DELETE /rooms/:roomId= を実行し、仮作成ルームを破棄
+- =ルームを作成= で =POST /rooms= を実行し、成功したらそのままルーム待機画面へ遷移する
+- 作成を取りやめる場合は、待機画面の =退室する= を使う
 
 *** 4.1.2 ルーム参加導線
 
-=ルームに参加= 押下時の挙動:
+ルーム ID による参加:
 
-- =playerName= が空ならエラートーストを表示
-- 空でなければ参加モーダルを表示
+- =ルームに参加= で参加モーダルを開き、ルーム ID を入力して =参加する= を押す
+- 参加に失敗した場合は、モーダル内の入力欄の直下にエラーを表示する
 
-参加モーダルの表示要素:
+招待リンクによる参加:
 
-- ルーム ID 入力欄
-- 参加按钮
-- 戻るアイコン
+- URL が =?room=<ルームID>= を含む場合、招待されているルーム ID を表示し、主操作を =このルームに参加= に切り替える
+- =このルームに参加= はモーダルを挟まず =POST /rooms/:roomId/join= を実行する
+- 別のルームへ参加する場合は =別のルームIDを入力= から参加モーダルを開く
+- 参加または作成に成功したら、URL から =room= パラメータを取り除く
 
-モーダル内の挙動:
+*** 4.1.3 サーバー起動待ち
 
-- =参加= で =POST /rooms/:roomId/join= を実行
-- 参加成功時はルーム待機画面へ遷移
-- 戻るアイコンでタイトル画面に戻る
+- 作成・参加のリクエストが 0.4 秒を超えたら、起動待ちモーダルを表示する
+- モーダルには経過秒数と、起動に 30〜60 秒ほどかかる旨を表示する
+- 60 秒を超えたら、時間をおいて試すよう案内する
 
 ** 4.2 ルーム待機画面
 
 表示要素:
 
-- ルーム ID
-- コピー按钮
-- 待機中プレイヤー一覧
-- =準備OK= 按钮
-- ホストのみ =セッションを開始= 按钮
-- =ルームを退室する= 按钮
+- ルーム ID、=招待リンクを送る=、=IDをコピー=
+- 参加者一覧（プレイヤーカラー、名前、=ホスト= / =あなた= の印、=準備OK= / =準備中=）
+- 準備が済んだ人数
+- 次に取れる操作を 1 つだけ示す下部ボタンと、その説明文
+- 画面右上の =退室する=
 
-プレイヤー一覧では次を表示します。
+=招待リンクを送る= の挙動:
 
-- プレイヤー名
-- ホストの場合は =/ HOST= 表示
-- READY / WAIT バッジ
+- タッチ端末で =navigator.share= が使える場合は OS の共有画面を開く
+- それ以外はリンクをクリップボードへコピーする
 
-待機画面の操作仕様:
+下部ボタンの表示条件:
 
-- まだ ready 前のプレイヤーは =準備OK= を押せる
-- この操作は内部的にカード作成と ready 送信を行う
-- 全員が ready 後、ホストのみセッション開始可能
-- =ルームを退室する= 押下時は確認モーダルを開く
-- ホストの確認文言:
-  - =ホストプレイヤーが退室すると、参加している他のプレイヤーも退室します。退室してよろしいですか？=
-- 非ホストの確認文言:
-  - =ホストプレイヤーが参加を締め切った後の再入室はできません。ルームを退室してよろしいですか？=
-- ホストは =DELETE /rooms/:roomId= を使って退室し、非ホストは =POST /rooms/:roomId/leave= を使って退室する
-- 確認モーダルには横並びの =はい= / =いいえ= ボタンを表示する
+- 自分が準備前: =準備OK=。カード作成と ready 送信をまとめて行う
+- 自分がホストで、ほかの全員が準備済み（自分だけの場合を含む）: =参加を締め切る=。処理は =準備OK= と同じ
+- 全員が準備済みでホスト: =ゲームを始める=
+- 上記以外: 誰を、または何を待っているかを文で表示する
+
+補足:
+
+- 最後の 1 人が ready になった時点で backend が参加受付を締め切る。ホストだけの状態で締め切ろうとしている場合は、あとから参加できなくなる旨を表示する
+
+退室:
+
+- =退室する= で確認モーダルを開く。ホストには全員が退室になること、非ホストには締め切り後は戻れないことを表示する
+- ホストは =DELETE /rooms/:roomId=、非ホストは =POST /rooms/:roomId/leave= を使う
 
 ** 4.3 ゲームセッション画面
 
-表示要素:
+表示要素（上から順）:
 
-- 画面上部中央の現在の抽選番号
-- 抽選番号の外周リングとして表示される共有イベントゲージ
-- 画面上部の =current-number-card= 内で表示する抽選アニメーション
+- ラウンド数
+- 出た番号（直近 3 個）、抽選番号のボール、運命ゲージの値
+- プレイヤー状況
 - 自分のビンゴカード
-- Bingo / Reach カウンタ
-- 進行状態に応じて切り替わる下部ボタン
+- 進行状態に応じて切り替わる下部ボタンまたは状況説明
 
-ゲーム開始オーバーレイの仕様:
+*** 4.3.1 演出の順序
 
-- セッションが =in_progress= に入った際、そのセッション ID ごとに 1 回だけ全画面の開始オーバーレイを表示する
-- オーバーレイ中央には =BINGO START= と =ビンゴスタート= を縦並びで表示する
-- 背景は半透明の白系オーバーレイとし、軽いぼかしをかける
-- 開始オーバーレイの表示時間は約 1.4 秒で、軽い拡大を伴いながらフェードアウトする
-- 表示中は盤面操作と下部ボタン操作を受け付けない
-- 開始オーバーレイ終了後に、そのラウンドの通常抽選演出へ進む
+演出は「開始オーバーレイ → 通常抽選 → 共有イベント」の順に進む。
+どの演出も固有の key を持ち、その key が完了済みになるまでカード操作と下部ボタンを受け付けない。
 
-抽選アニメーションの仕様:
+- 開始オーバーレイ: 1 ラウンド目に =ビンゴスタート!= を約 1.4 秒表示する
+- 通常抽選: =session.id + round= ごとに 1 回、確定番号へ至る 20 個の循環連番を縦に送る。約 1.9 秒
+- 共有イベント: =currentEvent.animationId= ごとに 1 回、=resolvedTimeline= を区間順に再生する
 
-- セッション進行中に =session.id + round + currentDrawnNumber= の組み合わせが新しくなったとき、=current-number-card= 内で開始する
-- 表示する UI は =draw-reel-shell= のみ
-- 数字は 1 から 75 の範囲で高速に切り替わり、終盤で減速してサーバーから受信済みの =currentDrawnNumber= に収束する
-- 演出時間はおおむね 2 秒台前半
-- 確定番号自体は演出前から state に保持されており、演出は表示上のリールアニメーションのみを担当する
-- リールは途中インデックスを段階更新するのではなく、生成済みの縦トラック全体を =translateY= と CSS transition で一括遷移させる
-- transition の duration はトラック長に応じて可変とし、前半高速・終盤減速の ease-out カーブで収束させる
-- 配色は灰色ベースで、アクティブな数字は濃いグレーで表示する
-- 表示全体は円形の器の中心に配置される
-- =draw-reel-shell= 自体の白い外枠は表示しない
-- 新ラウンド開始直後に =phase === waiting_for_player_actions= となっていても、その抽選キーに対応する演出完了前は下部ボタン領域を灰色の =抽選中= 表示のまま維持する
+抽選中の番号は、演出が終わるまで履歴、出た番号一覧、カードの強調表示のいずれにも出さない。
 
-共有イベントゲージの仕様:
+*** 4.3.2 抽選番号と運命ゲージ
 
-- 共有イベントゲージは抽選番号の外周リングとして表示する
-- ゲージ行全体は 3 カラムレイアウトとし、中央カラムにイベントゲージ、右カラムに共有イベント中の =MOVE= ボックスを配置する
-- 左カラムは現時点では空き領域として保持し、将来の追加要素用に予約する
-- ゲージ値は =room.currentSession.eventGauge= と =eventGaugeMax= から描画する
-- リング表現は =conic-gradient= による環状ゲージである
-- =eventGauge = 0= のときは進捗色を描画せず、未充填リングのみを表示する
-- =eventGauge > 0= のときだけ進捗リングを表示する
-- リングの開始角は =0deg=
-- ゲージ増加時は CSS カスタムプロパティの補間により滑らかにアニメーションする
-- 数値ラベルとして =Shared Event Gauge= と =eventGauge / eventGaugeMax= を表示する
-- 補足文として =誰かがマスを開くたびにたまり、満タンで次ラウンドにイベントが発火します= を表示する
+- 抽選番号は円形のボールに表示し、外周のリングで =eventGauge / eventGaugeMax= を示す
+- 自分のカードに番号がある場合、ボールと対象マスがどちらも金色になる
+- ゲージが満タンになると =満タン!= と表示し、リングを明滅させる
+- 出た番号を押すと、1〜75 の一覧モーダルを開く
 
-共有イベントモーダルの仕様:
+*** 4.3.3 プレイヤー状況
 
-- ラウンド開始後に番号抽選演出が完了した時点で、=room.currentSession.phase === "waiting_for_event_choices"= なら全プレイヤーにモーダルを表示する
-- モーダルを開いた直後は =運命に抗え!= の見出しだけを中央表示する
-- 見出し単独表示から 1 秒後に、カード選択 UI 全体へ切り替える
-- カード選択 UI の見出しは =運命に抗え!=、説明文は =どちらか一枚を選びとってください=
-- 各プレイヤーには自分の担当区間だけが割り当てられる
-- 画面中央には、移動量の数字だけを描いた正方形カードを横並びで 2 枚表示する
-- カード面に表示する数字は =eventChoice.options[].step= の値である
-- =to= や =goalNumber= はイベント開始時点ではクライアントに見せない
-- プレイヤーは 2 枚のうち 1 枚を選択し、下部の =運命を変える= ボタンで提出する
-- 選択中カードは強調表示する
-- 提出前の下部ボタンは赤系の =運命を変える=
-- 提出済みの場合、カード選択 UI は無効化され、下部ボタンは灰色系の =他のプレイヤーを待っています= に切り替わる
-- 全プレイヤーの提出完了までは通常のカード操作やスキップ進行へ移らない
-- モーダルは =waiting_for_event_choices= に入った瞬間には開かず、そのラウンドの抽選演出が完了した後に表示する
-- =POST /rooms/:roomId/session/event-choice= 成功時、フロントは通知文言のみ即時更新し、=room= の反映は HTTP レスポンスではなく =room_updated= SSE を待つ
-- 全員提出後、クライアントは =resolvedTimeline= を受け取り、区間ごとの =from= / =to= / =selectedStep= / =direction= を使って番号遷移を描画する
-- 各区間の番号遷移は =from= と =to= の 2 点だけを見せるのではなく、移動方向に沿った連続番号列を生成し、横スクロールで順に通過させる
-- 時計回りなら =1 -> 2 -> ... -> 75 -> 1=、反時計回りなら =75 -> 74 -> ... -> 1 -> 75= の循環規則に従って中間番号を補完する
-- 時計回りのときは数列が右から左へ流れ、反時計回りのときは左から右へ流れる
-- 横スクロールの duration は移動量に応じて可変とし、短い移動ほどやや長く、終盤で減速して見える ease-out カーブを使う
-- 最終的に =goalNumber= がそのラウンドの確定番号として採用され、その番号に対する通常アクションへ戻る
+- 全プレイヤーを横並びで表示し、操作を終えた人にはチェックを付ける
+- 共有イベントの選択中は、カードを提出したかどうかでチェックを付ける
+- リーチ、ビンゴになっている人にはその旨を表示する
 
-通常抽選リールの途中数字生成:
+*** 4.3.4 リーチとビンゴ
 
-- 通常抽選のリール演出では、途中数字をランダム値ではなく確定番号へ到達する循環連番として生成する
-- 数列は =... -> 73 -> 74 -> 75 -> 1 -> 2 -> 3= のように 75 を越えたら 1 へ戻る規則に従う
-- 描画上は生成した全ての途中数字を縦方向に並べ、順番に送ることで最終的に確定番号へ収束させる
+- あと 1 マスで揃うラインの未開封マスを、破線の枠で示す
+- 自分がリーチまたはビンゴになった瞬間に =リーチ!= =ダブルリーチ!= =ビンゴ!= をカードに重ねて表示する。操作は妨げない
 
-同期表示について:
+*** 4.3.5 共有イベント
 
-- =syncStatus= 自体は状態として保持
-- UI 上の同期項目は現在 =hidden= で非表示
-- コード上には「現在は UI 上で使っていないため非表示のまま保持している」旨のコメントを残している
+- 通常抽選の演出が終わり、=phase= が =waiting_for_event_choices= なら全画面のモーダルを開く。このモーダルは閉じられない
+- =運命に抗え!= を表示した約 1 秒後に、2 枚のカードを表示する
+- カードには符号付きの移動量と =進める= / =戻す= を表示する。初期状態ではどちらも選択しない
+- カードを選んで =運命を変える= で提出する。提出後は、まだ選んでいないプレイヤー名を表示する
+- =to= や =goalNumber= はイベント開始時点では画面に出さない
+- =POST /rooms/:roomId/session/event-choice= 成功後も =room= は更新せず、=room_updated= SSE を待つ
+- 番号遷移では、区間ごとに担当プレイヤーの名前と移動量を表示し、経路上の連続番号を横に送る
+- 時計回りは右から左へ、反時計回りは左から右へ流れる
+- 区間の長さは移動量に応じて変わる。合計が約 9 秒を超える場合は全体を縮める
+- 再生中に =room_updated= を受信しても、演出を最初からやり直したり中断したりしない
 
-現在 UI に表示していない要素:
+*** 4.3.6 下部ボタン
 
-- ラウンド数見出し
-- フェーズ表示
-- 参加プレイヤー一覧
-- 抽選履歴
-- 上部のアクション説明文
+- 番号がカードにある: =○ があります! 光るマスをタップ= と表示し、マスを押して開ける
+- 番号がカードにない: =○ はなし。スキップする= ボタンを表示する
+- 自分の操作が済み、ほかの人を待っている: 待っている相手の名前を表示する
+- 全員の操作が済んだホスト: =次の番号を引く= ボタン。ゲージが満タンなら =運命の番号を引く=
+- 全員の操作が済んだ非ホスト: =ホストが次の番号を引きます=
 
-プレイヤーの操作仕様:
-
-- 抽選アニメーション中は全プレイヤー共通でカード操作と =スキップする= を禁止する
-- 抽選アニメーション中の進行ボタン領域は、全プレイヤー共通で灰色の =抽選中= ボタン表示に切り替える
-- 抽選番号がカード上にある場合は対象マスが強調表示され、そのマスを押す
-- このとき下部には灰色の =番号のマスを開いてください= ボタンを表示する
-- 抽選番号がカード上にない場合は赤色の =スキップする= ボタンを押す
-- 各プレイヤーは 1 ラウンドにつき 1 回だけ操作できる
-- 自分の操作完了後、まだ全員完了していない間は灰色の =他プレイヤーの操作待ちです= を表示する
-
-ホストの操作仕様:
-
-- 全員の act 完了後のみ、緑色の =次のラウンドを始める= を押せる
-
-非ホストの表示仕様:
-
-- 全員の act 完了後は、灰色の =次のラウンドが始まります= を表示する
-
-Bingo / Reach カウンタの色:
-
-- Bingo = 0= かつ Reach = 0= のときは灰色
-- Reach > 0 かつ Bingo = 0= のときは黄色
-- Bingo > 0 のときは緑色
+各プレイヤーは 1 ラウンドにつき 1 回だけ操作できる。
 
 ** 4.4 リザルト画面
 
 表示要素:
 
-- 画面中央の見出し =（プレイヤー名）の優勝!=
-- 勝者カード一覧
-- =ゲームを終了= 按钮
+- 見出し =（プレイヤー名）の優勝!=
+- 決着したラウンド数。自分が勝者の場合は =おめでとうございます=
+- 勝者のカード。揃ったラインを金色で示す
+- 全員の結果。ビンゴ数、リーチ数、開封数の順に並べる
+- =ゲームを終了= ボタン
 
-補足:
+画面の地色は勝者のプレイヤーカラーになる。勝者がいる場合は紙吹雪を表示する。
 
-- 従来の「セッション終了」見出しは廃止
-- ビンゴライン文字列表示は廃止
-- 見出しは上下左右中央に配置
+** 4.5 動きを減らす設定
+
+=prefers-reduced-motion: reduce= の場合は、移動・明滅・紙吹雪を止める。抽選の待ち時間も短くする。
+効果音は止めず、短くなった演出に合わせて鳴らす。
+
+** 4.6 効果音
+
+音源ファイルは使わず、Web Audio API でその場で合成する。BGM は流さない。
+
+| 場面 | 音 |
+|------+----|
+| ボタン操作 | 既定は =tap=。=data-sound= 属性で =confirm= / =back= / =lever= / =skip= / =cardSelect= / =fateSubmit= / =none= を選ぶ |
+| 参加、準備OK | 人数が増えるほど高くなる。全員の準備が終わると上昇音 |
+| ゲーム開始 | ドラムロールとファンファーレ |
+| 通常抽選 | 番号が送られるのに合わせた目盛り音。自分がリーチなら心音と上昇音を重ねる |
+| 番号の確定 | 確定音に続けて、カードにあれば当たりの音、なければ控えめな外れの音 |
+| マスの開封 | 開けた数が増えるほどコイン音が高くなる |
+| ほかのプレイヤー | 操作、カード提出、リーチを小さめの音で知らせる |
+| 運命ゲージ | 溜まるほど高くなり、満タンで専用の音 |
+| 自分のリーチ、ビンゴ | リーチ数が増えるほど長く鳴る。ビンゴはコインと鈴を重ねる |
+| 共有イベント | 導入、カード選択、提出、区間の開始・移動・着地・決着。移動音は進むと上がり、戻ると下がる |
+| 決着 | 勝者はファンファーレ。ほかのプレイヤーにも明るい締めの音と拍手 |
+| 放置 | 自分の番で 9 秒操作がないと 1 回だけ呼びかける |
+
+- 当たり外れの音は、抽選や共有イベントの演出が終わるまで鳴らさない
+- 明るい音はハ長調の五音音階を中心にそろえ、同じ部屋の複数端末が同時に鳴っても濁らないようにする
+- ブラウザの制限により、最初に画面へ触れるまでは鳴らない。許可前や停止中に発生した音は、あとからまとめて鳴らさずに捨てる
+- 演出が途中で終わった場合は、その演出の音も止める
+- 右上のボタンでオン / オフを切り替える。初期値はオン
 
 * 5. 状態管理
 
@@ -337,22 +316,24 @@ Bingo / Reach カウンタの色:
 - =playerName=
 - =roomIdInput=
 - =playerId=
+- =invitedRoomId=
 - =room=
-- =screen=
-- =titleModal=
+- =isJoinModalOpen= / =joinError=
 - =isLeaveModalOpen=
-- =pendingRoomDraft=
 - =isBusy=
 - =isBootstrapping=
+- =startupRequestType=
 - =notice=
-- =noticeTone=
-- =syncStatus=
+- =isReconnecting= / =connectionAttempt=
+- =loadedEventChoice=
 
-=GameScreen.tsx= では表示専用 state として次も管理しています。
+現在の画面、手番の可否、勝者などは =room= から毎回導出し、state には持ちません。
 
-- =activeDrawKey=
-- =isDrawRevealActive=
-- =isDrawAnimating=
+=GameScreen.tsx= では表示専用 state として次を管理しています。
+
+- =dismissedStartKey= / =completedDrawKey= / =completedEventId=
+- =activeSegment=
+- =isBoardOpen=
 
 ** 5.2 画面判定
 
@@ -379,21 +360,21 @@ Bingo / Reach カウンタの色:
 - 画面再読込時のプレイヤー名保持
 - ルーム復元
 
+効果音のオン / オフは、次回以降も引き継ぐため =localStorage= の =iwillbingo:sound= に =on= / =off= で保持します。
+
 起動時に =roomId= と =playerId= が両方ある場合は =GET /rooms/:roomId= を呼び、ルーム復元を試みます。
 
 * 7. 通知仕様
 
-通知は =notice-banner= で表示します。
+通知は =notice-banner= で画面上部に表示します。
 
-仕様:
-
-- =notice= が空でないときだけ表示候補になる
-- =noticeTone !== "success"= の場合は表示する
-- =noticeTone === "success"= の場合、=notice === "ルームIDをコピーしました。= のときだけ表示する
 - 成功 / エラー / 通常の tone を持つ
-- 表示後 2 秒で自動消去
+- 表示後 3.5 秒で自動消去
+- モーダルより手前に出すため、=popover= として表示する
+- 画面の変化で結果が分かる操作（準備、開始、マスの開封など）では、成功通知を出さない
+- 入力の誤りは通知ではなく、入力欄の直下に表示する
 
-bootstrapping 中の =保存済みルームを確認しています...= はトーストではなく別表示です。
+bootstrapping 中の =前回のルームを確認しています…= は通知ではなく別表示です。
 
 * 8. API 連携
 
@@ -406,13 +387,13 @@ bootstrapping 中の =保存済みルームを確認しています...= はト�
 - =POST /rooms=
   - ルーム作成
 - =DELETE /rooms/:roomId=
-  - 仮作成ルーム破棄、またはホスト退室
+  - ホスト退室
 - =POST /rooms/:roomId/join=
   - ルーム参加
 - =POST /rooms/:roomId/leave=
   - 非ホスト退室
 - =GET /rooms/:roomId=
-  - 保存済みルーム復元
+  - 保存済みルーム復元、SSE 切断時のルーム存在確認
 - =GET /rooms/:roomId/events=
   - SSE 購読
 - =POST /rooms/:roomId/session/setup=
@@ -442,11 +423,11 @@ bootstrapping 中の =保存済みルームを確認しています...= はト�
 - =room_closed= イベントを購読
 - =room_closed= 受信時はローカルのルーム関連 state と =sessionStorage= をクリアし、タイトル画面へ戻る
 - =room_closed= の =message= はトーストとして表示する
-- 接続開始時は =connecting=
-- 接続済みで =live=
-- エラー時は =reconnecting=
-
-ただし、前述の通り =syncStatus= の表示自体は UI 上では非表示です。
+- 接続が切れている間は =isReconnecting= を真にし、画面上部に =再接続しています…= を表示する
+- 通信断の場合は =EventSource= の自動再接続に任せる
+- HTTP エラーで =EventSource= が =CLOSED= になった場合は、3 秒後に =GET /rooms/:roomId= で確認する
+  - 404 ならルームが失われたと判断し、通知を出してタイトル画面へ戻る
+  - それ以外なら SSE を繋ぎ直す
 
 * 10. ビンゴカード表示仕様
 
@@ -458,7 +439,11 @@ bootstrapping 中の =保存済みルームを確認しています...= はト�
 - 開封済みセル
 - FREE セル
 - 現在操作対象セル
-- 勝利ラインに含まれるセル
+- リーチ待ちのセル
+- 揃ったラインに含まれるセル
+
+押せるのは現在操作対象セルだけで、それ以外は =button= ではなく =div= として描画します。
+カードの大きさは、残りの高さに収まる最大サイズへ自動で調整します。
 
 カードが未配布なら =カードはまだ配布されていません。= を表示します。
 
@@ -468,17 +453,4 @@ bootstrapping 中の =保存済みルームを確認しています...= はト�
 - 永続化は未実装
 - ルームやプレイヤーの権限確認は backend 側の =playerId= 依存
 - frontend は backend の現在仕様に合わせて、ready 前にカード作成を内包している
-- タイトル画面の作成モーダルでは、一度ルームを仮作成してから確認させる
 - 非ホストの途中退室は待機中のみ許可され、進行中は backend 側で拒否される
-
-* 12. 参照ファイル
-
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/App.tsx][frontend/src/App.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/TitleScreen.tsx][frontend/src/components/TitleScreen.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/RoomScreen.tsx][frontend/src/components/RoomScreen.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/GameScreen.tsx][frontend/src/components/GameScreen.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/ResultScreen.tsx][frontend/src/components/ResultScreen.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/BingoCardView.tsx][frontend/src/components/BingoCardView.tsx]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/lib/game.ts][frontend/src/lib/game.ts]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/types/game.ts][frontend/src/types/game.ts]]
-- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/App.css][frontend/src/App.css]]

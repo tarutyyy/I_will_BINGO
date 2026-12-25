@@ -119,9 +119,5 @@ export type ApiResponse = {
 
 export type Screen = "title" | "room" | "game" | "result";
 export type NoticeTone = "neutral" | "error" | "success";
-export type TitleModal = "closed" | "create" | "join";
-
-export type PendingRoomDraft = {
-  room: Room;
-  playerId: string;
-};
+export type Notice = { id: number; text: string; tone: NoticeTone };
+export type StartupRequestType = "create" | "join";
