@@ -39,6 +39,7 @@ const STORAGE_KEYS = {
 
 const STARTUP_MODAL_DELAY_MS = 400;
 const NOTICE_DURATION_MS = 3500;
+const RECONNECT_DELAY_MS = 3000;
 
 const readStoredValue = (key: string) => {
   if (typeof window === "undefined") return "";
@@ -127,6 +128,7 @@ const App = () => {
     useState<StartupRequestType | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [isReconnecting, setIsReconnecting] = useState(false);
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [loadedEventChoice, setLoadedEventChoice] = useState<{
     round: number;
     choice: EventChoice;
@@ -280,6 +282,25 @@ const App = () => {
     if (!roomId) return;
 
     const source = new EventSource(`${API_BASE}/rooms/${roomId}/events`);
+    let isDisposed = false;
+    let retryTimeoutId = 0;
+
+    const recoverConnection = async () => {
+      const response = await fetch(`${API_BASE}/rooms/${roomId}`).catch(
+        () => null,
+      );
+
+      if (isDisposed) return;
+
+      if (response?.status === 404) {
+        resetToTitle();
+        notify("ルームがなくなったため、タイトルに戻りました。", "error");
+        return;
+      }
+
+      setConnectionAttempt((attempt) => attempt + 1);
+    };
+
     source.addEventListener("room_updated", (event) => {
       const payload = JSON.parse(
         (event as MessageEvent<string>).data,
@@ -301,10 +322,24 @@ const App = () => {
     });
 
     source.onopen = () => setIsReconnecting(false);
-    source.onerror = () => setIsReconnecting(true);
+    source.onerror = () => {
+      setIsReconnecting(true);
 
-    return () => source.close();
-  }, [notify, resetToTitle, roomId]);
+      // 通信断なら EventSource が自動で繋ぎ直す。
+      // CLOSED は HTTP エラーで諦めた状態なので、ルームの有無を確かめて繋ぎ直す。
+      if (source.readyState !== EventSource.CLOSED) return;
+      retryTimeoutId = window.setTimeout(
+        () => void recoverConnection(),
+        RECONNECT_DELAY_MS,
+      );
+    };
+
+    return () => {
+      isDisposed = true;
+      window.clearTimeout(retryTimeoutId);
+      source.close();
+    };
+  }, [connectionAttempt, notify, resetToTitle, roomId]);
 
   useEffect(() => {
     if (!roomId || !playerId || !isEventChoicePending) return;
