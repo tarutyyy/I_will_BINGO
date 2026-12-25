@@ -1,52 +1,86 @@
-import type { BingoCard } from "../types/game";
+import type { CSSProperties } from "react";
+
+import type { BingoCell, PlayerSummary } from "../types/game";
 
 type BingoCardViewProps = {
-  card: BingoCard | null;
-  interactive?: boolean;
-  highlightedPositions?: Set<number>;
-  matchingPositionId?: number | null;
-  isBusy: boolean;
+  player: PlayerSummary | null;
+  color: string;
+  /** いま開けられるマス。なければ null。 */
+  targetPositionId?: number | null;
+  reachPositions?: Set<number>;
+  winningPositions?: Set<number>;
+  isBusy?: boolean;
   onAct?: () => void;
 };
 
 export const BingoCardView = ({
-  card,
-  interactive = false,
-  highlightedPositions,
-  matchingPositionId = null,
-  isBusy,
+  player,
+  color,
+  targetPositionId = null,
+  reachPositions,
+  winningPositions,
+  isBusy = false,
   onAct,
 }: BingoCardViewProps) => {
-  if (!card) {
+  if (!player?.card) {
     return <p className="empty-state">カードはまだ配布されていません。</p>;
   }
 
-  return (
-    <div className="bingo-card">
-      {card.cells.map((cell) => {
-        const isDrawTarget = interactive && matchingPositionId === cell.positionId;
-        const isHighlighted = highlightedPositions?.has(cell.positionId) ?? false;
+  const bingoCount = player.bingoCount ?? 0;
+  const reachCount = player.reachCount ?? 0;
 
-        return (
-          <button
-            key={cell.positionId}
-            type="button"
-            className={[
-              "card-cell",
-              cell.isOpened ? "opened" : "",
-              cell.isFree ? "free" : "",
-              isDrawTarget ? "target" : "",
-              isHighlighted ? "winning" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            disabled={!isDrawTarget || isBusy}
-            onClick={isDrawTarget ? onAct : undefined}
-          >
-            <span className="cell-value">{cell.isFree ? "FREE" : cell.value}</span>
-          </button>
-        );
-      })}
+  const renderCell = (cell: BingoCell) => {
+    const isTarget = targetPositionId === cell.positionId;
+    const isReach = !isTarget && reachPositions?.has(cell.positionId);
+    const isWinning = winningPositions?.has(cell.positionId);
+    const className = [
+      "card-cell",
+      cell.isOpened && "opened",
+      cell.isFree && "free",
+      isTarget && "target",
+      isReach && "reach",
+      isWinning && "winning",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const label = cell.isFree ? "FREE" : cell.value;
+
+    if (isTarget) {
+      return (
+        <button
+          key={cell.positionId}
+          type="button"
+          className={className}
+          disabled={isBusy}
+          onClick={onAct}
+          aria-label={`${label} のマスを開ける`}
+        >
+          {label}
+        </button>
+      );
+    }
+
+    return (
+      <div key={cell.positionId} className={className}>
+        {label}
+        {cell.isOpened ? <span className="sr-only">（開封済み）</span> : null}
+        {isReach ? <span className="sr-only">（リーチ）</span> : null}
+      </div>
+    );
+  };
+
+  return (
+    <div className="ticket" style={{ "--player": color } as CSSProperties}>
+      <div className="ticket-header">
+        <strong>{player.name}</strong>
+        <span className={`ticket-count ${reachCount > 0 ? "is-reach" : ""}`}>
+          リーチ <b>{reachCount}</b>
+        </span>
+        <span className={`ticket-count ${bingoCount > 0 ? "is-bingo" : ""}`}>
+          ビンゴ <b>{bingoCount}</b>
+        </span>
+      </div>
+      <div className="bingo-card">{player.card.cells.map(renderCell)}</div>
     </div>
   );
 };
