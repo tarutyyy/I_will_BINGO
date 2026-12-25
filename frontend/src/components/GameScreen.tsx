@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { BingoCardView } from "./BingoCardView";
@@ -258,7 +258,15 @@ export const GameScreen = ({
     });
   }, [eventChoice, hasSubmittedEventChoice]);
 
+  const readResolvedEvent = useEffectEvent(() => ({
+    currentEvent,
+    resolvedTimeline,
+  }));
+
+  // 再生中もほかのプレイヤーの操作で room が更新され、currentEvent は作り直される。
+  // それでタイマーを破棄しないよう、演出 ID が変わったときだけ再生し直す。
   useEffect(() => {
+    const { currentEvent, resolvedTimeline } = readResolvedEvent();
     if (!currentEvent || resolvedEventAnimationId === "") return;
     if (startedAnimationIdsRef.current.has(resolvedEventAnimationId)) return;
 
@@ -339,7 +347,7 @@ export const GameScreen = ({
         window.clearTimeout(timeoutId);
       }
     };
-  }, [currentEvent, resolvedEventAnimationId, resolvedTimeline]);
+  }, [resolvedEventAnimationId]);
 
   const eventTrackStyle = useMemo(() => {
     if (!eventTransition) return undefined;
