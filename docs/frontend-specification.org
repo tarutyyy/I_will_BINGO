@@ -28,6 +28,7 @@
 | 2026-03-31 | 実装追随更新。=VITE_API_BASE_URL= による接続先切替、起動時ルーム復元、=GET/POST /session/event-choice= の API 利用、ルート README / 公開手順との整合を反映した。 |
 | 2026-12-25 | UI / UX を全面刷新。プレイヤーカラー、開封を穴あきで表すカード、金色を操作対象専用とする配色へ変更した。作成確認モーダルを廃止し、招待リンク、プレイヤー状況、出た番号一覧、リーチ演出、結果一覧、再接続表示を追加した。 |
 | 2026-12-25 | 共有イベント演出の停止を修正。演出中に =room_updated= を受信するとタイマーが破棄され、=運命改変中= のまま操作不能になっていたため、演出をマウント時の結果だけで再生する =EventReel= へ分離した。演出全体は最長約 9 秒とした。 |
+| 2026-12-25 | 効果音を追加。ブラウザ上で合成し、全ボタン、参加、抽選、開封、リーチ、共有イベント、決着などで鳴らす。右上に効果音の切り替えボタンを置き、設定を =localStorage= に保存する。リールの減速曲線を音と共通にし、最後の数個の間隔が開くよう変更した。 |
 
 * 1. 目的と役割
 
@@ -100,10 +101,16 @@
   - =<dialog>= を使う共通モーダル
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/StartupModal.tsx][frontend/src/components/StartupModal.tsx]]
   - サーバー起動待ちの表示
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/components/SoundToggle.tsx][frontend/src/components/SoundToggle.tsx]]
+  - 効果音のオン / オフ
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/hooks/useRoomSounds.ts][frontend/src/hooks/useRoomSounds.ts]]
+  - =room= の変化を効果音にする
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/types/game.ts][frontend/src/types/game.ts]]
   - 共有型定義
 - [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/lib/game.ts][frontend/src/lib/game.ts]]
   - 純粋関数と画面判定ロジック
+- [[/home/trt-ryzen7/Dev/I_will_BINGO/frontend/src/lib/sound/index.ts][frontend/src/lib/sound/index.ts]]
+  - 効果音の再生、音の許可、オン / オフ。=synth.ts= が発音部品、=recipes.ts= が各効果音、=timing.ts= がリールと共通の減速曲線を持つ
 
 * 4. 画面仕様
 
@@ -273,6 +280,32 @@
 ** 4.5 動きを減らす設定
 
 =prefers-reduced-motion: reduce= の場合は、移動・明滅・紙吹雪を止める。抽選の待ち時間も短くする。
+効果音は止めず、短くなった演出に合わせて鳴らす。
+
+** 4.6 効果音
+
+音源ファイルは使わず、Web Audio API でその場で合成する。BGM は流さない。
+
+| 場面 | 音 |
+|------+----|
+| ボタン操作 | 既定は =tap=。=data-sound= 属性で =confirm= / =back= / =lever= / =skip= / =cardSelect= / =fateSubmit= / =none= を選ぶ |
+| 参加、準備OK | 人数が増えるほど高くなる。全員の準備が終わると上昇音 |
+| ゲーム開始 | ドラムロールとファンファーレ |
+| 通常抽選 | 番号が送られるのに合わせた目盛り音。自分がリーチなら心音と上昇音を重ねる |
+| 番号の確定 | 確定音に続けて、カードにあれば当たりの音、なければ控えめな外れの音 |
+| マスの開封 | 開けた数が増えるほどコイン音が高くなる |
+| ほかのプレイヤー | 操作、カード提出、リーチを小さめの音で知らせる |
+| 運命ゲージ | 溜まるほど高くなり、満タンで専用の音 |
+| 自分のリーチ、ビンゴ | リーチ数が増えるほど長く鳴る。ビンゴはコインと鈴を重ねる |
+| 共有イベント | 導入、カード選択、提出、区間の開始・移動・着地・決着。移動音は進むと上がり、戻ると下がる |
+| 決着 | 勝者はファンファーレ。ほかのプレイヤーにも明るい締めの音と拍手 |
+| 放置 | 自分の番で 9 秒操作がないと 1 回だけ呼びかける |
+
+- 当たり外れの音は、抽選や共有イベントの演出が終わるまで鳴らさない
+- 明るい音はハ長調の五音音階を中心にそろえ、同じ部屋の複数端末が同時に鳴っても濁らないようにする
+- ブラウザの制限により、最初に画面へ触れるまでは鳴らない。許可前や停止中に発生した音は、あとからまとめて鳴らさずに捨てる
+- 演出が途中で終わった場合は、その演出の音も止める
+- 右上のボタンでオン / オフを切り替える。初期値はオン
 
 * 5. 状態管理
 
@@ -326,6 +359,8 @@
 
 - 画面再読込時のプレイヤー名保持
 - ルーム復元
+
+効果音のオン / オフは、次回以降も引き継ぐため =localStorage= の =iwillbingo:sound= に =on= / =off= で保持します。
 
 起動時に =roomId= と =playerId= が両方ある場合は =GET /rooms/:roomId= を呼び、ルーム復元を試みます。
 
