@@ -60,6 +60,7 @@ export const RoomScreen = ({
         <button
           type="button"
           className="primary-button"
+          data-sound="confirm"
           onClick={onPrepare}
           disabled={isBusy}
         >
@@ -73,6 +74,7 @@ export const RoomScreen = ({
         <button
           type="button"
           className="primary-button"
+          data-sound="confirm"
           onClick={onStartSession}
           disabled={isBusy}
         >
@@ -171,6 +173,7 @@ export const RoomScreen = ({
             <button
               type="button"
               className="primary-button is-danger"
+              data-sound="back"
               onClick={onConfirmLeave}
               disabled={isBusy}
             >
@@ -179,6 +182,7 @@ export const RoomScreen = ({
             <button
               type="button"
               className="secondary-button"
+              data-sound="back"
               onClick={onCloseLeaveModal}
               disabled={isBusy}
             >

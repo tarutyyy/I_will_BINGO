@@ -15,6 +15,7 @@ import {
   getPlayerColor,
   getReachCellSet,
 } from "../lib/game";
+import { playSound } from "../lib/sound";
 import type {
   EventChoice,
   EventDirection,
@@ -39,6 +40,7 @@ type GameScreenProps = {
 
 const START_OVERLAY_MS = 1400;
 const RECENT_COUNT = 3;
+const NUDGE_DELAY_MS = 9000;
 
 const getAnnouncement = (bingoCount: number, reachCount: number) => {
   if (bingoCount > 0) return "ビンゴ!";
@@ -88,11 +90,16 @@ export const GameScreen = ({
 
   const canActNow = canAct && !isPresenting;
   const isHit = canActNow && matchingPositionId !== null;
+  const canDrawNext =
+    isHost && session.phase === "waiting_for_host_next_round";
   const hasSubmittedChoice = currentPlayer?.hasSubmittedEventChoice ?? false;
-  const announcement = getAnnouncement(
-    currentPlayer?.bingoCount ?? 0,
-    currentPlayer?.reachCount ?? 0,
-  );
+  const isMyTurn =
+    canActNow ||
+    canDrawNext ||
+    (isEventChoicePending && !isPresenting && !hasSubmittedChoice);
+  const bingoCount = currentPlayer?.bingoCount ?? 0;
+  const reachCount = currentPlayer?.reachCount ?? 0;
+  const announcement = getAnnouncement(bingoCount, reachCount);
 
   // 抽選中の番号は、演出が終わるまで履歴にも出さない。
   const pastNumbers = session.drawnNumbers.filter(
@@ -114,12 +121,44 @@ export const GameScreen = ({
   useEffect(() => {
     if (startKey === "") return;
 
+    const stopSound = playSound("gameStart");
     const timeoutId = window.setTimeout(
       () => setDismissedStartKey(startKey),
       START_OVERLAY_MS,
     );
-    return () => window.clearTimeout(timeoutId);
+
+    return () => {
+      stopSound();
+      window.clearTimeout(timeoutId);
+    };
   }, [startKey]);
+
+  useEffect(() => {
+    if (bingoCount > 0) playSound("bingo");
+    else if (reachCount > 0) playSound("reach", reachCount);
+  }, [bingoCount, reachCount]);
+
+  // 自分の番で手が止まっていたら、一度だけ知らせる。
+  useEffect(() => {
+    if (!isMyTurn) return;
+
+    const timeoutId = window.setTimeout(
+      () => playSound("nudge"),
+      NUDGE_DELAY_MS,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, [isMyTurn]);
+
+  const playOutcome = () => {
+    if (canAct) playSound(matchingPositionId === null ? "miss" : "hit");
+  };
+
+  const handlePunch = () => {
+    const openedCount =
+      currentPlayer?.card?.cells.filter((cell) => cell.isOpened).length ?? 0;
+    playSound("punch", openedCount);
+    onAct();
+  };
 
   const renderBallNumber = () => {
     if (isStarting || currentDrawnNumber === null) return null;
@@ -133,6 +172,8 @@ export const GameScreen = ({
           onComplete={() => {
             setActiveSegment(null);
             setCompletedEventId(resolvedEventId);
+            playSound("fateSettled");
+            playOutcome();
           }}
         />
       );
@@ -142,7 +183,12 @@ export const GameScreen = ({
       <DrawReel
         key={drawKey}
         targetNumber={currentDrawnNumber}
-        onSettled={() => setCompletedDrawKey(drawKey)}
+        hasTension={reachCount > 0}
+        onSettled={() => {
+          setCompletedDrawKey(drawKey);
+          playSound("settle");
+          playOutcome();
+        }}
       />
     );
   };
@@ -186,6 +232,7 @@ export const GameScreen = ({
         <button
           type="button"
           className="primary-button"
+          data-sound="skip"
           onClick={onAct}
           disabled={isBusy}
         >
@@ -194,11 +241,12 @@ export const GameScreen = ({
       );
     }
 
-    if (session.phase === "waiting_for_host_next_round" && isHost) {
+    if (canDrawNext) {
       return (
         <button
           type="button"
           className="primary-button"
+          data-sound="lever"
           onClick={onNextRound}
           disabled={isBusy}
         >
@@ -281,7 +329,7 @@ export const GameScreen = ({
           reachPositions={getReachCellSet(currentPlayer?.card ?? null)}
           winningPositions={getHighlightedCellSet(currentPlayer?.card ?? null)}
           isBusy={isBusy}
-          onAct={onAct}
+          onAct={handlePunch}
         />
         {announcement !== "" ? (
           <p key={announcement} className="announcement" role="status">

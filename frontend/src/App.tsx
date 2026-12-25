@@ -6,6 +6,7 @@ import { ResultScreen } from "./components/ResultScreen";
 import { RoomScreen } from "./components/RoomScreen";
 import { StartupModal } from "./components/StartupModal";
 import { TitleScreen } from "./components/TitleScreen";
+import { useRoomSounds } from "./hooks/useRoomSounds";
 import {
   BRAND_COLOR,
   buildInviteUrl,
@@ -17,6 +18,7 @@ import {
   readInvitedRoomId,
   trimText,
 } from "./lib/game";
+import { attachUiSounds, playSound } from "./lib/sound";
 import type {
   ApiResponse,
   EventChoice,
@@ -177,6 +179,7 @@ const App = () => {
   const notify = useCallback((text: string, tone: NoticeTone) => {
     noticeIdRef.current += 1;
     setNotice({ id: noticeIdRef.current, text, tone });
+    if (tone !== "neutral") playSound(tone);
   }, []);
 
   const resetToTitle = useCallback(() => {
@@ -188,6 +191,9 @@ const App = () => {
     setIsReconnecting(false);
     setLoadedEventChoice(null);
   }, []);
+
+  useRoomSounds(room, playerId);
+  useEffect(() => attachUiSounds(), []);
 
   useEffect(() => {
     writeStoredValue(STORAGE_KEYS.playerName, playerName);
@@ -419,8 +425,13 @@ const App = () => {
   const handleJoinRoom = (targetRoomId: string) => {
     const trimmedRoomId = trimText(targetRoomId);
 
+    const showJoinError = (message: string) => {
+      setJoinError(message);
+      playSound("error");
+    };
+
     if (trimmedRoomId === "") {
-      setJoinError("ルームIDを入力してください");
+      showJoinError("ルームIDを入力してください");
       return;
     }
 
@@ -428,7 +439,7 @@ const App = () => {
     void runAction(
       () =>
         enterRoom("join", `/rooms/${encodeURIComponent(trimmedRoomId)}/join`),
-      isJoinModalOpen ? setJoinError : undefined,
+      isJoinModalOpen ? showJoinError : undefined,
     );
   };
 

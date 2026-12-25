@@ -739,14 +739,13 @@ em {
 
 .draw-reel-track {
   transform: translateY(calc(var(--reel-steps) * -1 * var(--slot)));
-  animation: reel-vertical var(--reel-duration) cubic-bezier(0.12, 0.84, 0.22, 1);
+  animation: reel-vertical var(--reel-duration) var(--reel-easing);
 }
 
 .event-reel-track {
   display: flex;
   transform: translateX(calc(var(--reel-steps) * -100%));
-  animation: reel-horizontal var(--reel-duration)
-    cubic-bezier(0.3, 0.6, 0.24, 1);
+  animation: reel-horizontal var(--reel-duration) var(--reel-easing);
 }
 
 .event-reel-track.is-backward {

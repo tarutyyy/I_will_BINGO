@@ -1,7 +1,9 @@
+import { useEffect } from "react";
 import type { CSSProperties } from "react";
 
 import { BingoCardView } from "./BingoCardView";
 import { getHighlightedCellSet, getPlayerColor } from "../lib/game";
+import { playSound } from "../lib/sound";
 import type { PlayerSummary, Room } from "../types/game";
 
 type ResultScreenProps = {
@@ -31,6 +33,8 @@ export const ResultScreen = ({
 }: ResultScreenProps) => {
   const isWinner = winners.some((winner) => winner.id === currentPlayer?.id);
   const standings = [...room.players].sort(compareStanding);
+
+  useEffect(() => playSound(isWinner ? "win" : "lose"), [isWinner]);
 
   return (
     <main className="screen result-screen">
@@ -94,6 +98,7 @@ export const ResultScreen = ({
         <button
           type="button"
           className="primary-button"
+          data-sound="back"
           onClick={onReturnToTitle}
         >
           ゲームを終了

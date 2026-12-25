@@ -40,7 +40,12 @@ export const NumberBoardModal = ({
           </li>
         ))}
       </ol>
-      <button type="button" className="secondary-button" onClick={onClose}>
+      <button
+        type="button"
+        className="secondary-button"
+        data-sound="back"
+        onClick={onClose}
+      >
         カードに戻る
       </button>
     </Modal>

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { Modal } from "./Modal";
 import { formatStep } from "../lib/game";
+import { playSound } from "../lib/sound";
 import type { EventChoice, EventDirection } from "../types/game";
 
 type EventChoiceModalProps = {
@@ -25,6 +26,8 @@ export const EventChoiceModal = ({
   const [selectedDirection, setSelectedDirection] =
     useState<EventDirection | null>(null);
 
+  useEffect(() => playSound("fateIntro"), []);
+
   const renderAction = () => {
     if (hasSubmitted) {
       return (
@@ -38,6 +41,7 @@ export const EventChoiceModal = ({
       <button
         type="button"
         className="primary-button"
+        data-sound="fateSubmit"
         onClick={() => {
           if (selectedDirection) onSubmit(selectedDirection);
         }}
@@ -65,6 +69,7 @@ export const EventChoiceModal = ({
               key={option.direction}
               type="button"
               className="event-choice-card"
+              data-sound="cardSelect"
               style={{ "--index": index } as CSSProperties}
               onClick={() => setSelectedDirection(option.direction)}
               disabled={isBusy || hasSubmitted}

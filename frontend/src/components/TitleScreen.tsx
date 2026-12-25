@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from "react";
 
 import { Modal } from "./Modal";
 import { trimText } from "../lib/game";
+import { playSound } from "../lib/sound";
 
 type TitleScreenProps = {
   playerName: string;
@@ -41,6 +42,7 @@ export const TitleScreen = ({
   const withPlayerName = (action: () => void) => () => {
     if (trimText(playerName) === "") {
       setIsNameMissing(true);
+      playSound("error");
       nameInputRef.current?.focus();
       return;
     }
@@ -111,12 +113,18 @@ export const TitleScreen = ({
           ) : null}
         </label>
 
-        <button type="submit" className="primary-button" disabled={isBusy}>
+        <button
+          type="submit"
+          className="primary-button"
+          data-sound="confirm"
+          disabled={isBusy}
+        >
           {isInvited ? "このルームに参加" : "ルームに参加"}
         </button>
         <button
           type="button"
           className="secondary-button"
+          data-sound="confirm"
           onClick={withPlayerName(onCreateRoom)}
           disabled={isBusy}
         >
@@ -163,12 +171,18 @@ export const TitleScreen = ({
                 </em>
               ) : null}
             </label>
-            <button type="submit" className="primary-button" disabled={isBusy}>
+            <button
+              type="submit"
+              className="primary-button"
+              data-sound="confirm"
+              disabled={isBusy}
+            >
               参加する
             </button>
             <button
               type="button"
               className="secondary-button"
+              data-sound="back"
               onClick={onCloseJoinModal}
               disabled={isBusy}
             >

@@ -51,6 +51,7 @@ export const BingoCardView = ({
           key={cell.positionId}
           type="button"
           className={className}
+          data-sound="none"
           disabled={isBusy}
           onClick={onAct}
           aria-label={`${label} のマスを開ける`}

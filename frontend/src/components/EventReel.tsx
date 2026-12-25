@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { CSSProperties } from "react";
 
 import { getNextNumber, prefersReducedMotion } from "../lib/game";
+import { playSound } from "../lib/sound";
+import { REEL_CSS_EASING, getTickTimes } from "../lib/sound/timing";
 import type { CurrentEvent, ResolvedEventSegment } from "../types/game";
 
 const STEP_LEAD_MS = 520;
@@ -72,16 +74,28 @@ export const EventReel = ({
   useEffect(() => {
     const timeoutIds: number[] = [];
     let elapsed = 0;
+    let stopMoveSound = () => {};
     const schedule = (action: () => void) => {
       timeoutIds.push(window.setTimeout(action, elapsed));
     };
 
     for (const step of steps) {
-      schedule(() => handleSegmentStart(step.segment));
+      schedule(() => {
+        playSound("shiftStart");
+        handleSegmentStart(step.segment);
+      });
       elapsed += step.leadMs;
-      schedule(() => setMovingStep(step));
+      schedule(() => {
+        stopMoveSound = playSound(
+          "shiftMove",
+          getTickTimes(Math.abs(step.segment.selectedStep), step.moveMs),
+          step.segment.direction === "clockwise",
+        );
+        setMovingStep(step);
+      });
       elapsed += step.moveMs;
       schedule(() => {
+        playSound("shiftLand", step.segment.order);
         setRestingNumber(step.segment.to);
         setMovingStep(null);
       });
@@ -90,7 +104,10 @@ export const EventReel = ({
 
     schedule(() => handleComplete());
 
-    return () => timeoutIds.forEach((id) => window.clearTimeout(id));
+    return () => {
+      stopMoveSound();
+      timeoutIds.forEach((id) => window.clearTimeout(id));
+    };
   }, [steps]);
 
   if (!movingStep) {
@@ -116,6 +133,7 @@ export const EventReel = ({
           {
             "--reel-steps": values.length - 1,
             "--reel-duration": `${moveMs}ms`,
+            "--reel-easing": REEL_CSS_EASING,
           } as CSSProperties
         }
       >
