@@ -10,6 +10,7 @@ import type {
 export const MAX_BINGO_NUMBER = 75;
 
 const CARD_SIZE = 5;
+const INVITE_QUERY_KEY = "room";
 
 // 白文字とのコントラスト比が 4.5:1 以上になる濃さで揃えている。
 const PLAYER_COLORS = [
@@ -134,6 +135,16 @@ export const getNextNumber = (value: number, direction: EventDirection) => {
   }
 
   return value === 1 ? MAX_BINGO_NUMBER : value - 1;
+};
+
+export const readInvitedRoomId = () =>
+  new URLSearchParams(window.location.search).get(INVITE_QUERY_KEY)?.trim() ??
+  "";
+
+export const buildInviteUrl = (roomId: string) => {
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set(INVITE_QUERY_KEY, roomId);
+  return url.toString();
 };
 
 export const prefersReducedMotion = () =>

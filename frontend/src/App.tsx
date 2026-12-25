@@ -8,11 +8,13 @@ import { StartupModal } from "./components/StartupModal";
 import { TitleScreen } from "./components/TitleScreen";
 import {
   BRAND_COLOR,
+  buildInviteUrl,
   getApiMessage,
   getEndReasonLabel,
   getPlayerById,
   getPlayerColor,
   getScreenFromRoom,
+  readInvitedRoomId,
   trimText,
 } from "./lib/game";
 import type {
@@ -114,6 +116,7 @@ const App = () => {
   const [playerId, setPlayerId] = useState(() =>
     readStoredValue(STORAGE_KEYS.playerId),
   );
+  const [invitedRoomId, setInvitedRoomId] = useState(readInvitedRoomId);
   const [room, setRoom] = useState<Room | null>(null);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [joinError, setJoinError] = useState("");
@@ -363,6 +366,12 @@ const App = () => {
       setPlayerId(payload.playerId);
       setRoomIdInput(payload.room.id);
       setIsJoinModalOpen(false);
+      setInvitedRoomId("");
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname,
+      );
     } finally {
       window.clearTimeout(modalDelayId);
       setStartupRequestType(null);
@@ -471,6 +480,28 @@ const App = () => {
     }
   };
 
+  const handleShareInvite = async () => {
+    if (!room) return;
+
+    const url = buildInviteUrl(room.id);
+    const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+
+    if (isTouchDevice && navigator.share) {
+      try {
+        await navigator.share({
+          title: "I Will BINGO",
+          text: "ビンゴのルームに招待します",
+          url,
+        });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+
+    await copyText(url, "招待リンク");
+  };
+
   const renderScreen = () => {
     if (isBootstrapping) {
       return (
@@ -485,6 +516,7 @@ const App = () => {
         <TitleScreen
           playerName={playerName}
           roomIdInput={roomIdInput}
+          invitedRoomId={invitedRoomId}
           joinError={joinError}
           isJoinModalOpen={isJoinModalOpen}
           isBusy={isBusy}
@@ -513,6 +545,7 @@ const App = () => {
           canStart={canStart}
           isBusy={isBusy}
           isLeaveModalOpen={isLeaveModalOpen}
+          onShareInvite={() => void handleShareInvite()}
           onCopyRoomId={() => void copyText(room.id, "ルームID")}
           onPrepare={() => void handlePrepare()}
           onStartSession={() => void handleSessionPost("start")}

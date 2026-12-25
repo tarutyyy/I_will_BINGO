@@ -7,6 +7,7 @@ import { trimText } from "../lib/game";
 type TitleScreenProps = {
   playerName: string;
   roomIdInput: string;
+  invitedRoomId: string;
   joinError: string;
   isJoinModalOpen: boolean;
   isBusy: boolean;
@@ -23,6 +24,7 @@ const LOGO_LETTERS = [..."IWILLBINGO"];
 export const TitleScreen = ({
   playerName,
   roomIdInput,
+  invitedRoomId,
   joinError,
   isJoinModalOpen,
   isBusy,
@@ -46,7 +48,10 @@ export const TitleScreen = ({
     action();
   };
 
-  const handlePrimary = withPlayerName(onOpenJoinModal);
+  const isInvited = invitedRoomId !== "";
+  const handlePrimary = withPlayerName(
+    isInvited ? () => onJoinRoom(invitedRoomId) : onOpenJoinModal,
+  );
 
   return (
     <main className="screen title-screen">
@@ -77,6 +82,12 @@ export const TitleScreen = ({
           handlePrimary();
         }}
       >
+        {isInvited ? (
+          <p className="invite-note">
+            ルーム <strong>{invitedRoomId}</strong> に招待されています
+          </p>
+        ) : null}
+
         <label className="field">
           <span>プレイヤー名</span>
           <input
@@ -101,7 +112,7 @@ export const TitleScreen = ({
         </label>
 
         <button type="submit" className="primary-button" disabled={isBusy}>
-          ルームに参加
+          {isInvited ? "このルームに参加" : "ルームに参加"}
         </button>
         <button
           type="button"
@@ -111,6 +122,16 @@ export const TitleScreen = ({
         >
           ルームを作成
         </button>
+        {isInvited ? (
+          <button
+            type="button"
+            className="text-button"
+            onClick={withPlayerName(onOpenJoinModal)}
+            disabled={isBusy}
+          >
+            別のルームIDを入力
+          </button>
+        ) : null}
       </form>
 
       {isJoinModalOpen ? (

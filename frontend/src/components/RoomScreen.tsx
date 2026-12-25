@@ -11,6 +11,7 @@ type RoomScreenProps = {
   canStart: boolean;
   isBusy: boolean;
   isLeaveModalOpen: boolean;
+  onShareInvite: () => void;
   onCopyRoomId: () => void;
   onPrepare: () => void;
   onStartSession: () => void;
@@ -26,6 +27,7 @@ export const RoomScreen = ({
   canStart,
   isBusy,
   isLeaveModalOpen,
+  onShareInvite,
   onCopyRoomId,
   onPrepare,
   onStartSession,
@@ -108,9 +110,14 @@ export const RoomScreen = ({
           <span>ルームID</span>
           <strong>{room.id}</strong>
         </p>
-        <button type="button" className="ink-button" onClick={onCopyRoomId}>
-          IDをコピー
-        </button>
+        <div className="button-row">
+          <button type="button" className="ink-button" onClick={onShareInvite}>
+            招待リンクを送る
+          </button>
+          <button type="button" className="outline-button" onClick={onCopyRoomId}>
+            IDをコピー
+          </button>
+        </div>
       </section>
 
       <section className="paper roster-panel">
